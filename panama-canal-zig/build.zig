@@ -17,16 +17,25 @@ pub fn build(b: *std.Build) void {
     exe.root_module.addImport("datastructures", ds_mod);
     b.installArtifact(exe);
 
-    // --- tests ---
-    const tests = b.addTest(.{
-        .root_source_file = b.path("src/tests.zig"), // see file below
-        .target = target,
-        .optimize = optimize,
-    });
-    tests.root_module.addImport("datastructures", ds_mod);
+    // --- tests: one artifact per data-structure file ---
+    const ds_files = [_][]const u8{
+        "src/lib/datastructures/errors.zig",
+        "src/lib/datastructures/linked_list.zig",
+        "src/lib/datastructures/queue.zig",
+        "src/lib/datastructures/stack.zig",
+        "src/lib/datastructures/hash_set.zig",
+    };
 
-    const run_tests = b.addRunArtifact(tests);
-    b.step("test", "Run unit tests").dependOn(&run_tests.step);
+    const test_step = b.step("test", "Run unit tests");
+    inline for (ds_files) |p| {
+        const t = b.addTest(.{
+            .root_source_file = b.path(p),
+            .target = target,
+            .optimize = optimize,
+        });
+        const run_t = b.addRunArtifact(t);
+        test_step.dependOn(&run_t.step);
+    }
 
     // --- `zig build run` convenience ---
     const run_exe = b.addRunArtifact(exe);
