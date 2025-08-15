@@ -1,5 +1,5 @@
 const std = @import("std");
-const DataStructureErrors = @import("./errors.zig").DataStructureErrors;
+const DataStructureErrors = @import("datastructures").DataStructureErrors;
 
 pub fn Queue(comptime Item: type) type {
     return struct {
@@ -61,13 +61,13 @@ test "queue" {
     try int_queue.enqueue(75);
     try int_queue.enqueue(100);
 
-    try std.testing.expectEqual(int_queue.dequeue(), 25);
-    try std.testing.expectEqual(int_queue.dequeue(), 50);
-    try std.testing.expectEqual(int_queue.dequeue(), 75);
-    try std.testing.expectEqual(int_queue.dequeue(), 100);
-    try std.testing.expectEqual(int_queue.dequeue(), DataStructureErrors.NoItemLeft);
+    try std.testing.expectEqual(25, int_queue.dequeue());
+    try std.testing.expectEqual(50, int_queue.dequeue());
+    try std.testing.expectEqual(75, int_queue.dequeue());
+    try std.testing.expectEqual(100, int_queue.dequeue());
+    try std.testing.expectEqual(DataStructureErrors.NoItemLeft, int_queue.dequeue());
 
     try int_queue.enqueue(5);
-    try std.testing.expectEqual(int_queue.dequeue(), 5);
-    try std.testing.expectEqual(int_queue.dequeue(), DataStructureErrors.NoItemLeft);
+    try std.testing.expectEqual(5, int_queue.dequeue());
+    try std.testing.expectEqual(DataStructureErrors.NoItemLeft, int_queue.dequeue());
 }

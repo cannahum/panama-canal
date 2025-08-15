@@ -1,5 +1,5 @@
 const std = @import("std");
-const DataStructureErrors = @import("./errors.zig").DataStructureErrors;
+const DataStructureErrors = @import("datastructures").DataStructureErrors;
 
 const OOM = error{OutOfMemory};
 const LinkedListErrors = DataStructureErrors || OOM;

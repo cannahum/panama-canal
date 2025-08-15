@@ -1,6 +1,7 @@
 const std = @import("std");
-const LinkedList = @import("./linked_list.zig").LinkedList;
-const DataStructureErrors = @import("./errors.zig").DataStructureErrors;
+const ds = @import("datastructures");
+const LinkedList = ds.LinkedList;
+const DataStructureErrors = ds.DataStructureErrors;
 
 pub fn HashSet(
     comptime Item: type,

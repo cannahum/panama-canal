@@ -1,5 +1,5 @@
 const std = @import("std");
-const DataStructureErrors = @import("./errors.zig").DataStructureErrors;
+const DataStructureErrors = @import("datastructures").DataStructureErrors;
 
 pub fn Stack(comptime Item: type) type {
     return struct {
