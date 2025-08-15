@@ -1,0 +1,13 @@
+.{
+    .name = .panamacanal,
+    .version = "0.0.0",
+    .fingerprint = 0x2d0a8bdc51567305,
+    .dependencies = .{
+        .datastructures = .{
+            .path = "./src/lib/datastructures",
+        },
+    },
+    .paths = .{
+        "",
+    },
+}
