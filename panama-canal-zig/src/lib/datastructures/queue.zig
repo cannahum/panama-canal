@@ -1,5 +1,5 @@
 const std = @import("std");
-const DataStructureErrors = @import("datastructures").DataStructureErrors;
+const DataStructureErrors = @import("errors.zig").DataStructureErrors;
 
 pub fn Queue(comptime Item: type) type {
     return struct {

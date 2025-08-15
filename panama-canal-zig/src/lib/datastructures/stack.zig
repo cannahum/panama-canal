@@ -1,5 +1,5 @@
 const std = @import("std");
-const DataStructureErrors = @import("datastructures").DataStructureErrors;
+const DataStructureErrors = @import("errors.zig").DataStructureErrors;
 
 pub fn Stack(comptime Item: type) type {
     return struct {
@@ -56,13 +56,13 @@ test "stack" {
     try int_stack.push(75);
     try int_stack.push(100);
 
-    try std.testing.expectEqual(int_stack.pop(), 100);
-    try std.testing.expectEqual(int_stack.pop(), 75);
-    try std.testing.expectEqual(int_stack.pop(), 50);
-    try std.testing.expectEqual(int_stack.pop(), 25);
-    try std.testing.expectEqual(int_stack.pop(), DataStructureErrors.NoItemLeft);
+    try std.testing.expectEqual(100, int_stack.pop());
+    try std.testing.expectEqual(75, int_stack.pop());
+    try std.testing.expectEqual(50, int_stack.pop());
+    try std.testing.expectEqual(25, int_stack.pop());
+    try std.testing.expectEqual(DataStructureErrors.NoItemLeft, int_stack.pop());
 
     try int_stack.push(5);
-    try std.testing.expectEqual(int_stack.pop(), 5);
-    try std.testing.expectEqual(int_stack.pop(), DataStructureErrors.NoItemLeft);
+    try std.testing.expectEqual(5, int_stack.pop());
+    try std.testing.expectEqual(DataStructureErrors.NoItemLeft, int_stack.pop());
 }
