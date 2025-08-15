@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub const GridError = error{ OutOfMemory, InvalidMove, IllegalBoard };
+pub const GridError = error{ InvalidMove, IllegalBoard };
 
 const ET: u8 = ' '; // Empty Tile
 
@@ -31,7 +31,7 @@ pub fn isTheFinalGrid(grid: *const GridType) bool {
 
 const CoorType = [2]u4;
 
-pub fn findCoordinatesOfEmpty(g: *const GridType) GridError!CoorType {
+pub fn findCoordinatesOfEmpty(g: GridType) GridError!CoorType {
     for (g, 0..) |row, rowIndex| {
         for (row, 0..) |char, colIndex| {
             if (char == ET) return .{ @intCast(rowIndex), @intCast(colIndex) };
@@ -56,10 +56,8 @@ pub fn emptyIsInBottomRow(coor: CoorType) bool {
     return coor[0] == 1;
 }
 
-pub fn moveTileLeft(allocator: std.mem.Allocator, g: *const GridType) GridError!*GridType {
-    const clonedGrid = try allocator.create(GridType);
-    errdefer allocator.destroy(clonedGrid);
-    clonedGrid.* = g.*;
+pub fn moveTileLeft(g: *const GridType) GridError!GridType {
+    var clonedGrid = g.*;
     const emptyCoor = try findCoordinatesOfEmpty(clonedGrid);
     if (emptyIsInTheLastColumn(emptyCoor)) {
         return GridError.InvalidMove;
@@ -101,15 +99,15 @@ test "equalPtr returns true for identical grids" {
 test "moveTileLeft with empty at top left" {
     var grid: GridType = .{ .{ ET, 'A', 'B', 'C', 'D', 'E' }, .{ '1', '2', '3', '4', '5', '6' } };
     const expected: GridType = .{ .{ 'A', ET, 'B', 'C', 'D', 'E' }, .{ '1', '2', '3', '4', '5', '6' } };
-    const result = try moveTileLeft(std.testing.allocator, &grid);
-    try std.testing.expectEqual(expected, result.*);
+    const result = try moveTileLeft(&grid);
+    try std.testing.expectEqual(expected, result);
 }
 
 test "moveTileLeft with empty at bottom left" {
     var grid: GridType = .{ .{ '1', 'A', 'B', 'C', 'D', 'E' }, .{ ET, '2', '3', '4', '5', '6' } };
     const expected: GridType = .{ .{ '1', 'A', 'B', 'C', 'D', 'E' }, .{ '2', ET, '3', '4', '5', '6' } };
-    const result = try moveTileLeft(std.testing.allocator, &grid);
-    try std.testing.expectEqual(expected, result.*);
+    const result = try moveTileLeft(&grid);
+    try std.testing.expectEqual(expected, result);
 }
 
 test "moveTileLeft with empty at top right" {
@@ -117,9 +115,8 @@ test "moveTileLeft with empty at top right" {
         .{ '1', 'A', 'B', 'C', 'D', ET },
         .{ '2', '3', '4', '5', '6', '7' },
     };
-    const res = moveTileLeft(std.testing.allocator, &grid);
-    if (res) |clone| {
-        defer std.testing.allocator.destroy(clone); // avoid leak if we got success
+    const res = moveTileLeft(&grid);
+    if (res) |_| {
         return error.TestExpectedError; // we expected an error
     } else |err| {
         try std.testing.expectEqual(GridError.InvalidMove, err);
@@ -131,9 +128,8 @@ test "moveTileLeft with empty at bottom right" {
         .{ '1', 'A', 'B', 'C', 'D', 'E' },
         .{ '2', '3', '4', '5', '6', ET },
     };
-    const res = moveTileLeft(std.testing.allocator, &grid);
-    if (res) |clone| {
-        defer std.testing.allocator.destroy(clone); // avoid leak if we got success
+    const res = moveTileLeft(&grid);
+    if (res) |_| {
         return error.TestExpectedError; // we expected an error
     } else |err| {
         try std.testing.expectEqual(GridError.InvalidMove, err);
