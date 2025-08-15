@@ -2,12 +2,10 @@
 build/
 
 # Zig cache files
-.zig_cache
-**/*/.zig_cache
-
+zig-cache/
+.zig-cache/
+zig-out/
+.zig-out/
 
 # Zig dependency files
 .zigmod/
-
-zig-out
-
