@@ -21,6 +21,17 @@ pub fn Stack(comptime Item: type) type {
             };
         }
 
+        pub fn deinit(self: *Self) void {
+            var n = self.start;
+            while (n) |cur| {
+                const next = cur.next;
+                self.gpa.destroy(cur);
+                n = next;
+            }
+            self.start = null;
+            self.length = 0;
+        }
+
         pub fn push(self: *Self, value: Item) !void {
             const node = try self.gpa.create(Node);
             node.* = .{ .data = value, .next = null };

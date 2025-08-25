@@ -10,23 +10,46 @@ pub fn LinkedList(comptime Item: type, comptime equalityFn: fn (Item, Item) bool
         const Node = struct {
             value: Item,
             next: ?*Node,
+            owner_id: usize,
         };
 
         gpa: std.mem.Allocator,
         head: ?*Node,
         tail: ?*Node,
         length: u32,
+        // DEBUG: ensure we never mutate a by-value copy
+        self_id: usize,
 
-        pub fn init(gpa: std.mem.Allocator) Self {
-            return Self{
+        /// In-place initializer so we know our own address.
+        pub fn initInPlace(self: *Self, gpa: std.mem.Allocator) void {
+            self.* = .{
                 .gpa = gpa,
                 .head = null,
                 .tail = null,
                 .length = 0,
+                .self_id = @intFromPtr(self),
             };
         }
 
+        inline fn checkSelf(self: *const Self) void {
+            std.debug.assert(self.self_id == @intFromPtr(self));
+        }
+
+        // If you still want the old init(), keep it for non-mutating use,
+        // but prefer initInPlace() wherever the list will be mutated.
+        pub fn init(gpa: std.mem.Allocator) Self {
+            const tmp: Self = .{
+                .gpa = gpa,
+                .head = null,
+                .tail = null,
+                .length = 0,
+                .self_id = 0, // no guard (copyable)
+            };
+            return tmp;
+        }
+
         pub fn deinit(self: *Self) void {
+            self.checkSelf();
             var cur = self.head;
             while (cur) |n| {
                 const next = n.next;
@@ -38,88 +61,115 @@ pub fn LinkedList(comptime Item: type, comptime equalityFn: fn (Item, Item) bool
             self.length = 0;
         }
 
-        pub fn has(self: *Self, value: Item) bool {
-            var current = self.head;
-            while (current != null) : (current = current.?.next) {
-                if (equalityFn(current.?.value, value)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-
         pub fn add(self: *Self, value: Item) LinkedListErrors!void {
-            if (unique orelse true and self.has(value)) {
+            // std.debug.print("[LinkedList][add] is mentioned\n", .{});
+            self.checkSelf();
+            if ((unique orelse true) and self.has(value))
                 return DataStructureErrors.UniquenessViolation;
-            }
             const node = try self.gpa.create(Node);
-            node.* = Node{ .value = value, .next = null };
+            node.* = .{ .value = value, .next = null, .owner_id = self.self_id };
             if (self.tail) |tail| {
+                // std.debug.print("[LinkedList][add] self={x} self_id={x} tail={x} tail.owner={x}\n", .{ @intFromPtr(self), self.self_id, @intFromPtr(tail), tail.owner_id });
+                std.debug.assert(tail.owner_id == self.self_id); // not someone else’s tail
                 tail.next = node;
             } else {
                 self.head = node;
             }
             self.tail = node;
             self.length += 1;
+            self.checkInvariants();
         }
 
         pub fn remove(self: *Self, value: Item) DataStructureErrors!void {
-            var current = self.head;
-            while (current != null) : (current = current.?.next) {
-                if (std.meta.eql(current, self.head)) {
-                    if (equalityFn(current.?.value, value)) {
-                        defer self.gpa.destroy(current.?);
-                        self.head = current.?.next;
-                        self.length -= 1;
-                        return;
-                    }
-                }
-                const next = current.?.next;
-                if (next == null) {
-                    // `current` must be the tail then.
-                    // But we should have caught this in the else if clause
-                    // during the last iteration.
-                    // Then we conclude that this is head = tail, the only item left.
-                    if (equalityFn(current.?.value, value)) {
-                        defer self.gpa.destroy(current.?);
-                        self.head = null;
-                        self.tail = null;
-                        self.length = 0;
-                        return;
-                    }
-                } else if (equalityFn(next.?.value, value)) {
-                    defer self.gpa.destroy(next.?);
-                    current.?.next = next.?.next;
-                    // reassign tail, if necessary
-                    if (current.?.next == null) {
-                        self.tail = current;
-                    }
+            // std.debug.print("[LinkedList][remove] is mentioned\n", .{});
+            self.checkSelf();
+            // empty list?
+            const h = self.head orelse return DataStructureErrors.ItemNotFound;
+
+            // are we removing head?
+            if (equalityFn(h.value, value)) {
+                self.head = h.next;
+                if (self.head == null) self.tail = null; // removing sole node.
+                self.gpa.destroy(h);
+                self.length -= 1;
+                self.checkInvariants();
+                return;
+            }
+
+            var prev = h;
+            var current = h.next;
+            while (current) |currentNode| {
+                if (equalityFn(currentNode.value, value)) {
+                    prev.next = currentNode.next;
+                    if (prev.next == null) self.tail = prev;
+                    self.gpa.destroy(currentNode);
                     self.length -= 1;
                     return;
                 }
+                prev = currentNode;
+                current = currentNode.next;
+                self.checkInvariants();
             }
             return DataStructureErrors.ItemNotFound;
         }
 
         pub fn popFrontNode(self: *Self) DataStructureErrors!*Node {
-            const node = self.head orelse return DataStructureErrors.NoItemLeft;
+            // std.debug.print("[LinkedList][popFrontNode] is mentioned\n", .{});
+            self.checkSelf();
+            const node = self.head orelse return DataStructureErrors.ItemNotFound;
+            std.debug.assert(node.owner_id == self.self_id);
+            if (self.length == 1) std.debug.assert(node.next == null);
             self.head = node.next;
+            if (self.head == null) self.tail = null;
             self.length -= 1;
             node.next = null;
+            node.owner_id = 0;
+            self.checkInvariants();
             return node;
         }
 
         pub fn pushFrontNode(self: *Self, node: *Node) void {
+            // std.debug.print("[LinkedList][pushFrontNode] is mentioned\n", .{});
+            self.checkSelf();
+            std.debug.assert(node.next == null);
+            std.debug.assert(node.owner_id == 0 or node.owner_id == self.self_id);
+            // transfer ownership to this bucket.
+            node.owner_id = self.self_id;
             node.next = self.head;
             self.head = node;
-            if (self.tail == null) {
-                self.tail = node;
-            }
+            if (self.tail == null) self.tail = node;
             self.length += 1;
+            self.checkInvariants();
         }
 
         pub fn size(self: *Self) u32 {
             return self.length;
+        }
+
+        pub fn has(self: *Self, value: Item) bool {
+            // read-only; keep allowed on copies too if you want
+            var cur = self.head;
+            while (cur) |n| {
+                if (equalityFn(n.value, value)) return true;
+                cur = n.next;
+            }
+            return false;
+        }
+
+        pub fn checkInvariants(self: *Self) void {
+            var count: u32 = 0;
+            var last: ?*Node = null;
+            var n = self.head;
+            while (n) |p| {
+                // std.debug.print("[LinkedList][checkInvariants] p.owner_id: {}, self.self_id: {}\n", .{ p.owner_id, self.self_id });
+                std.debug.assert(p.owner_id == self.self_id); // <--- key
+                count += 1;
+                if (p.next == null) last = p;
+                n = p.next;
+            }
+            // std.debug.print("[LinkedList][checkInvariants] count is {} | self.length is {}\n", .{ count, self.length });
+            std.debug.assert(count == self.length);
+            std.debug.assert((count == 0 and self.tail == null) or (count > 0 and self.tail == last));
         }
     };
 }
@@ -133,8 +183,10 @@ pub fn eqlStr(a: []const u8, b: []const u8) bool {
 }
 
 test "linked list" {
+    const ListI32 = LinkedList(i32, eqlInt, true);
     const allocator = std.testing.allocator;
-    var list = LinkedList(i32, eqlInt, true).init(allocator);
+    var list: ListI32 = undefined; // reserve storage
+    list.initInPlace(allocator); // initialize in place
     defer list.deinit();
 
     try list.add(1);
@@ -181,15 +233,21 @@ test "linked list" {
 }
 
 test "popFrontNode and pushFrontNode" {
+    const ListStr = LinkedList([]const u8, eqlStr, true);
     const allocator = std.testing.allocator;
-    var listA = LinkedList([]const u8, eqlStr, true).init(allocator);
+    var listA: ListStr = undefined; // reserve storage
+    listA.initInPlace(allocator); // initialize in place
     defer listA.deinit();
+
     try listA.add("a");
     try listA.add("b");
     try listA.add("c");
     try std.testing.expectEqual(3, listA.size());
-    var listB = LinkedList([]const u8, eqlStr, true).init(allocator);
+
+    var listB: ListStr = undefined; // reserve storage
+    listB.initInPlace(allocator); // initialize in place
     defer listB.deinit();
+
     while (listA.popFrontNode()) |n| {
         listB.pushFrontNode(n);
     } else |_| {

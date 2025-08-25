@@ -14,6 +14,9 @@ pub fn HashSet(
         gpa: std.mem.Allocator,
         buckets: []Bucket,
         total_size: usize,
+        times_grown: usize,
+        max_number_of_items_in_a_bucket: usize,
+        number_of_non_empty_buckets: usize,
 
         pub fn init(gpa: std.mem.Allocator, capacity_hint: usize) !Self {
             const cap0_needed = if (capacity_hint == 0) 8 else capacity_hint;
@@ -21,12 +24,15 @@ pub fn HashSet(
             const buckets = try gpa.alloc(Bucket, cap);
             std.debug.assert(buckets.len != 0 and (buckets.len & (buckets.len - 1)) == 0);
             for (buckets) |*bucket| {
-                bucket.* = Bucket.init(gpa);
+                bucket.initInPlace(gpa);
             }
             return .{
                 .gpa = gpa,
                 .buckets = buckets,
                 .total_size = 0,
+                .times_grown = 0,
+                .max_number_of_items_in_a_bucket = 0,
+                .number_of_non_empty_buckets = 0,
             };
         }
 
@@ -38,17 +44,29 @@ pub fn HashSet(
         }
 
         pub fn put(self: *Self, value: Item) !void {
+            // self.verify();
             if (self.has(value)) return;
             if (self.needGrow()) try self.rehash(self.buckets.len * 2);
             const idx = self.bucketIndex(value);
-            try self.buckets[idx].add(value);
+            // std.debug.print("[HashSet][put] idx={d} bucket@{x}\n", .{ idx, @intFromPtr(&self.buckets[idx]) });
+            var bucket = &self.buckets[idx];
+            const was_empty = bucket.size() == 0;
+            try bucket.add(value);
+            if (was_empty) self.number_of_non_empty_buckets += 1;
+            if (bucket.size() > self.max_number_of_items_in_a_bucket) {
+                self.max_number_of_items_in_a_bucket = bucket.size();
+            }
             self.total_size += 1;
+            // self.verify();
         }
 
         pub fn remove(self: *Self, value: Item) DataStructureErrors!void {
             const idx = self.bucketIndex(value);
-            try self.buckets[idx].remove(value);
+            const bucket = &self.buckets[idx];
+            try bucket.remove(value);
+            if (bucket.size() == 0) self.number_of_non_empty_buckets -= 1;
             self.total_size -= 1;
+            // self.verify();
         }
 
         pub fn size(self: *Self) usize {
@@ -60,13 +78,11 @@ pub fn HashSet(
         }
 
         pub fn numberOfNonEmptyBuckets(self: *Self) usize {
-            // TODO: compute this
-            return self.buckets.len;
+            return self.number_of_non_empty_buckets;
         }
 
         pub fn maxNumberOfItemsInABucket(self: *Self) usize {
-            // TODO: compute this
-            return self.buckets.len;
+            return self.max_number_of_items_in_a_bucket;
         }
 
         pub fn has(self: *Self, value: Item) bool {
@@ -74,7 +90,15 @@ pub fn HashSet(
             return self.buckets[idx].has(value);
         }
 
-        // Internals
+        pub fn printStatistics(self: *Self, writer: anytype) !void {
+            try writer.print("HashSet Statistics:\n", .{});
+            try writer.print("Total items: {}\n", .{self.total_size});
+            try writer.print("Number of times it grew: {}\n", .{self.times_grown});
+            try writer.print("Number of buckets: {}\n", .{self.numberOfBuckets()});
+            try writer.print("Number of non-empty buckets: {}\n", .{self.numberOfNonEmptyBuckets()});
+            try writer.print("Max number of items in any bucket: {}\n", .{self.maxNumberOfItemsInABucket()});
+        }
+
         fn bucketIndex(self: *Self, x: Item) usize {
             const mask_u64: u64 = @intCast(self.buckets.len - 1); // usize -> u64
             const idx_u64 = hashFn(x) & mask_u64; // keep in-range first
@@ -82,28 +106,53 @@ pub fn HashSet(
         }
 
         fn needGrow(self: *Self) bool {
-            // grow at load factor ~0.75
-            return (self.total_size + 1) * 4 > self.buckets.len * 3;
+            return (self.total_size + 1) > self.buckets.len * 10;
         }
 
         fn rehash(self: *Self, new_cap: usize) !void {
-            var new_buckets = try self.gpa.alloc(Bucket, new_cap);
+            // std.debug.print("rehashing\n", .{});
+            const new_buckets = try self.gpa.alloc(Bucket, new_cap);
             for (new_buckets) |*bucket| {
-                bucket.* = Bucket.init(self.gpa);
+                bucket.initInPlace(self.gpa);
             }
             const mask_u64: u64 = @intCast(new_cap - 1);
+            var new_max_number_of_items_in_a_bucket: usize = 0;
+            var new_number_of_non_empty_buckets: usize = 0;
             for (self.buckets) |*old_bucket| {
                 while (old_bucket.popFrontNode()) |node| {
+                    std.debug.assert(node.next == null);
                     const idx_u64 = hashFn(node.value) & mask_u64;
                     const idx: usize = @as(usize, @intCast(idx_u64));
-                    new_buckets[idx].pushFrontNode(node);
+                    var new_bucket = &new_buckets[idx];
+                    // std.debug.print("[rehash] old={x} -> new={x}\n", .{ @intFromPtr(old_bucket), @intFromPtr(new_bucket) });
+                    if (new_bucket.size() == 0) new_number_of_non_empty_buckets += 1;
+                    new_bucket.pushFrontNode(node);
+                    const new_bucket_size = new_bucket.size();
+                    if (new_bucket_size > new_max_number_of_items_in_a_bucket) {
+                        new_max_number_of_items_in_a_bucket = new_bucket_size;
+                    }
                 } else |_| {}
+                old_bucket.deinit();
             }
             // old buckets are now empty; just free their bucket array shell
             // (no nodes left to deinit)
             self.gpa.free(self.buckets);
             self.buckets = new_buckets;
+            self.times_grown += 1;
+            self.max_number_of_items_in_a_bucket = new_max_number_of_items_in_a_bucket;
+            self.number_of_non_empty_buckets = new_number_of_non_empty_buckets;
             std.debug.assert(self.buckets.len != 0 and (self.buckets.len & (self.buckets.len - 1)) == 0);
+        }
+
+        fn verify(self: *Self) void {
+            var sum: usize = 0;
+            for (self.buckets) |*b| {
+                // list-level check; if it fails we know the bucket index
+                // std.debug.print("[HashSet][verify] check bucket {d} @ {x}\n", .{ i, @intFromPtr(b) });
+                b.checkInvariants();
+                sum += b.size();
+            }
+            std.debug.assert(sum == self.total_size);
         }
     };
 }

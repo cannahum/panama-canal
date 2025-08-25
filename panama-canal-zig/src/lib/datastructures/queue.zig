@@ -10,45 +10,89 @@ pub fn Queue(comptime Item: type) type {
         };
 
         gpa: std.mem.Allocator,
-        start: ?*Node,
-        end: ?*Node,
-        length: u32,
+        head: ?*Node, // front (dequeue)
+        tail: ?*Node, // back  (enqueue)
+        len: usize,
+        max_seen: usize,
 
         pub fn init(gpa: std.mem.Allocator) Self {
-            return Self{
+            return .{
                 .gpa = gpa,
-                .start = null,
-                .end = null,
-                .length = 0,
+                .head = null,
+                .tail = null,
+                .len = 0,
+                .max_seen = 0,
+            };
+        }
+
+        pub fn deinit(self: *Self) void {
+            var n = self.head;
+            while (n) |cur| {
+                const next = cur.next;
+                self.gpa.destroy(cur);
+                n = next;
+            }
+            self.* = .{
+                .gpa = self.gpa,
+                .head = null,
+                .tail = null,
+                .len = 0,
+                .max_seen = 0,
             };
         }
 
         pub fn enqueue(self: *Self, value: Item) !void {
             const node = try self.gpa.create(Node);
             node.* = .{ .data = value, .next = null };
-            if (self.start) |start| {
-                start.next = node;
+
+            if (self.tail) |t| {
+                // non-empty: link old tail -> new node
+                t.next = node;
+            } else {
+                // empty: head becomes this node too
+                self.head = node;
             }
-            self.start = node;
-            if (self.end == null) {
-                self.end = self.start;
-            }
-            self.length += 1;
+            self.tail = node;
+            self.len += 1;
+            if (self.len > self.max_seen) self.max_seen = self.len;
         }
 
         pub fn dequeue(self: *Self) DataStructureErrors!Item {
-            if (self.end) |end| {
-                defer self.gpa.destroy(end);
-                const next = end.next;
-                self.end = next;
-                self.length -= 1;
-                return end.data;
+            const h = self.head orelse return DataStructureErrors.NoItemLeft;
+            const next = h.next;
+            const data = h.data;
+            self.head = next;
+            if (self.head == null) {
+                // became empty: clear tail too (this was the missing piece)
+                self.tail = null;
             }
-            return DataStructureErrors.NoItemLeft;
+            self.len -= 1;
+            self.gpa.destroy(h);
+            return data;
         }
 
-        pub fn size(self: *Self) u32 {
-            return self.length;
+        pub fn size(self: *Self) usize {
+            return self.len;
+        }
+
+        pub fn printStatistics(self: *Self, writer: anytype) !void {
+            try writer.print("Queue Statistics:\n", .{});
+            try writer.print("Current size: {}\n", .{self.len});
+            try writer.print("Max size (high-water mark): {}\n", .{self.max_seen});
+        }
+
+        fn check(self: *Self) void {
+            // simple invariants to catch bugs fast
+            var count: usize = 0;
+            var last: ?*Node = null;
+            var n = self.head;
+            while (n) |p| {
+                count += 1;
+                if (p.next == null) last = p;
+                n = p.next;
+            }
+            std.debug.assert(count == self.len);
+            std.debug.assert((self.len == 0 and self.head == null and self.tail == null) or (self.len > 0 and self.head != null and self.tail == last));
         }
     };
 }

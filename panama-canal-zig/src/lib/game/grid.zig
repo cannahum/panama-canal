@@ -2,12 +2,12 @@ const std = @import("std");
 
 pub const GridError = error{ InvalidMove, IllegalBoard };
 
-const ET: u8 = ' '; // Empty Tile
+pub const ET: u8 = ' '; // Empty Tile
 
 pub const GridType = [2][6]u8;
 
-pub fn equalPtr(a: *const GridType, b: *const GridType) bool {
-    for (a.*, b.*) |rowA, rowB| {
+pub fn equal(a: GridType, b: GridType) bool {
+    for (a, b) |rowA, rowB| {
         for (rowA, rowB) |charA, charB| {
             if (charA != charB) return false;
         }
@@ -25,8 +25,8 @@ pub const final_grid: GridType = .{
     .{ 'C', 'A', 'N', 'A', 'L', ET },
 };
 
-pub fn isTheFinalGrid(grid: *const GridType) bool {
-    return equalPtr(grid, &final_grid);
+pub fn isTheFinalGrid(grid: GridType) bool {
+    return equal(grid, final_grid);
 }
 
 const CoorType = [2]u4;
@@ -56,7 +56,23 @@ pub fn emptyIsInBottomRow(coor: CoorType) bool {
     return coor[0] == 1;
 }
 
-pub fn moveTileLeft(g: *const GridType) GridError!GridType {
+pub const GridMove = enum {
+    MoveLeft,
+    MoveDown,
+    MoveUp,
+    MoveRight,
+};
+
+pub fn moveTile(g: *const GridType, direction: GridMove) GridError!GridType {
+    switch (direction) {
+        GridMove.MoveLeft => return moveTileLeft(g),
+        GridMove.MoveDown => return moveTileDown(g),
+        GridMove.MoveUp => return moveTileUp(g),
+        GridMove.MoveRight => return moveTileRight(g),
+    }
+}
+
+fn moveTileLeft(g: *const GridType) GridError!GridType {
     var clonedGrid = g.*;
     const emptyCoor = try findCoordinatesOfEmpty(clonedGrid);
     if (emptyIsInTheLastColumn(emptyCoor)) {
@@ -67,7 +83,7 @@ pub fn moveTileLeft(g: *const GridType) GridError!GridType {
     return clonedGrid;
 }
 
-pub fn moveTileRight(g: *const GridType) GridError!GridType {
+fn moveTileRight(g: *const GridType) GridError!GridType {
     var clonedGrid = g.*;
     const emptyCoor = try findCoordinatesOfEmpty(clonedGrid);
     if (emptyIsInFirstColumn(emptyCoor)) {
@@ -78,7 +94,7 @@ pub fn moveTileRight(g: *const GridType) GridError!GridType {
     return clonedGrid;
 }
 
-pub fn moveTileUp(g: *const GridType) GridError!GridType {
+fn moveTileUp(g: *const GridType) GridError!GridType {
     var clonedGrid = g.*;
     const emptyCoor = try findCoordinatesOfEmpty(clonedGrid);
     if (emptyIsInBottomRow(emptyCoor)) {
@@ -89,7 +105,7 @@ pub fn moveTileUp(g: *const GridType) GridError!GridType {
     return clonedGrid;
 }
 
-pub fn moveTileDown(g: *const GridType) GridError!GridType {
+fn moveTileDown(g: *const GridType) GridError!GridType {
     var clonedGrid = g.*;
     const emptyCoor = try findCoordinatesOfEmpty(clonedGrid);
     if (emptyIsInTopRow(emptyCoor)) {
@@ -100,31 +116,60 @@ pub fn moveTileDown(g: *const GridType) GridError!GridType {
     return clonedGrid;
 }
 
-// Test equalPtr function
-test "equalPtr returns false for different grids" {
+pub const Highlight = struct {
+    a_row: usize,
+    a_col: usize, // the empty tile (after the move)
+    b_row: usize,
+    b_col: usize, // the tile that swapped with it
+};
+
+/// Prints the grid as two lines. Empty tile (ET) shows as '.'.
+/// If `highlight` is set, those two cells are shown as `[X]`.
+pub fn print(g: *const GridType, writer: anytype, highlight: ?Highlight) !void {
+    for (g.*, 0..) |row, r| {
+        for (row, 0..) |ch_raw, c| {
+            const ch: u8 = if (ch_raw == ET) '.' else ch_raw;
+
+            const hi = highlight;
+            const is_a = hi != null and hi.?.a_row == r and hi.?.a_col == c;
+            const is_b = hi != null and hi.?.b_row == r and hi.?.b_col == c;
+
+            if (is_a or is_b) {
+                try writer.print("[{c}]", .{ch});
+            } else {
+                // pad with spaces for readability
+                try writer.print(" {c} ", .{ch});
+            }
+        }
+        try writer.writeByte('\n');
+    }
+}
+
+// Test equal function
+test "equal returns false for different grids" {
     const grid1 = starting_grid;
     const grid2 = final_grid;
-    const result = equalPtr(&grid1, &grid2);
+    const result = equal(grid1, grid2);
     std.debug.assert(result == false);
 }
 
 // Test isTheFinalGrid function
 test "isTheFinalGrid returns true for final_grid" {
-    const grid1 = &final_grid;
+    const grid1 = final_grid;
     const result = isTheFinalGrid(grid1);
     std.debug.assert(result == true);
 }
 
 test "isTheFinalGrid returns false for non-final_grid" {
-    const grid1 = &starting_grid;
+    const grid1 = starting_grid;
     const result = isTheFinalGrid(grid1);
     std.debug.assert(result == false);
 }
 
-test "equalPtr returns true for identical grids" {
-    const grid1 = &starting_grid;
-    const grid2 = &starting_grid;
-    const result = equalPtr(grid1, grid2);
+test "equal returns true for identical grids" {
+    const grid1 = starting_grid;
+    const grid2 = starting_grid;
+    const result = equal(grid1, grid2);
     std.debug.assert(result == true);
 }
 
