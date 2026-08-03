@@ -1,4 +1,12 @@
-package final class Board {
+package final class Board: Hashable {
+  package func hash(into hasher: inout Hasher) {
+    return grid.hash(into: &hasher)
+  }
+
+  package static func == (lhs: Board, rhs: Board) -> Bool {
+    return lhs.grid == rhs.grid
+  }
+
   package static func initialBoard() -> Board {
     return Board(grid: Grid.startingGrid)
   }
