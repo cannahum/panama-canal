@@ -112,7 +112,15 @@ extension Grid: CustomStringConvertible {
       var line = ""
       for (c, char) in row.enumerated() {
         let isHighlighted = highlighting.contains { $0.row == r && $0.col == c }
-        line += isHighlighted ? "[\(char)]" : " \(char) "
+        if isHighlighted {
+          if char == " " {
+            line += "[.]"
+          } else {
+            line += "[\(char)]"
+          }
+        } else {
+          line += " \(char) "
+        }
       }
       lines.append(line)
     }
