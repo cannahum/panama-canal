@@ -36,7 +36,7 @@ package struct Grid: Hashable, Equatable {
     }
   }
 
-  private func findCoordinatesOfEmpty() throws -> (row: Int, col: Int) {
+  package func findCoordinatesOfEmpty() throws -> (row: Int, col: Int) {
     for rowIndex in 0..<rows.count {
       for colIndex in 0..<rows[rowIndex].count {
         let char = rows[rowIndex][colIndex]

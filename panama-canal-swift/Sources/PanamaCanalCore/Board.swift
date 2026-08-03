@@ -42,6 +42,19 @@ package final class Board: Hashable {
 extension Board: CustomStringConvertible {
   package var description: String {
     let header = lastMove.map { "moved \($0)" } ?? " ** initial ** "
-    return "\(header)\n\(grid)"
+
+    guard let move = lastMove, let a = try? grid.findCoordinatesOfEmpty() else {
+      return "\(header)\n\(grid)"
+    }
+
+    let b: (row: Int, col: Int)
+    switch move {
+    case .left: b = (row: a.row, col: a.col - 1)
+    case .right: b = (row: a.row, col: a.col + 1)
+    case .up: b = (row: a.row - 1, col: a.col)
+    case .down: b = (row: a.row + 1, col: a.col)
+    }
+
+    return "\(header)\n\(grid.described(highlighting: [a, b]))"
   }
 }
