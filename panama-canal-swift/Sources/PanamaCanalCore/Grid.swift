@@ -23,7 +23,7 @@ package struct Grid: Hashable, Equatable {
     case left, right, up, down
   }
 
-  package func moved(_ direction: move) throws -> Grid {
+  package func moved(_ direction: move) throws -> (Grid, (row: Int, col: Int)) {
     switch direction {
     case .left:
       return try moveLeft()
@@ -48,7 +48,7 @@ package struct Grid: Hashable, Equatable {
     throw GridError.emptyTileNotFound
   }
 
-  private func moveLeft() throws -> Grid {
+  private func moveLeft() throws -> (Grid, (row: Int, col: Int)) {
     let emptyCoordinates = try findCoordinatesOfEmpty()
     if try emptyIsInLastColumn(emptyCoordinates) { throw GridError.invalidMove }
     var clonedGrid = Grid(rows: self.rows)
@@ -58,7 +58,7 @@ package struct Grid: Hashable, Equatable {
     return clonedGrid
   }
 
-  private func moveRight() throws -> Grid {
+  private func moveRight() throws -> (Grid, (row: Int, col: Int)) {
     let emptyCoordinates = try findCoordinatesOfEmpty()
     if try emptyIsInFirstColumn(emptyCoordinates) { throw GridError.invalidMove }
     var clonedGrid = Grid(rows: self.rows)
@@ -68,7 +68,7 @@ package struct Grid: Hashable, Equatable {
     return clonedGrid
   }
 
-  private func moveUp() throws -> Grid {
+  private func moveUp() throws -> (Grid, (row: Int, col: Int)) {
     let emptyCoordinates = try findCoordinatesOfEmpty()
     if try emptyIsInLastRow(emptyCoordinates) { throw GridError.invalidMove }
     var clonedGrid = Grid(rows: self.rows)
@@ -78,7 +78,7 @@ package struct Grid: Hashable, Equatable {
     return clonedGrid
   }
 
-  private func moveDown() throws -> Grid {
+  private func moveDown() throws -> (Grid, (row: Int, col: Int)) {
     let emptyCoordinates = try findCoordinatesOfEmpty()
     if try emptyIsInFirstRow(emptyCoordinates) { throw GridError.invalidMove }
     var clonedGrid = Grid(rows: self.rows)
