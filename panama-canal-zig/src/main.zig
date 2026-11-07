@@ -2,12 +2,14 @@ const std = @import("std");
 const DataStructures = @import("datastructures");
 const GameLib = @import("gamelib");
 
-pub fn main() !void {
-    const stdout = std.io.getStdOut().writer();
+pub fn main(init: std.process.Init) !void {
+    var buf: [4096]u8 = undefined;
+    var file_writer = std.Io.File.stdout().writer(init.io, &buf);
+    const stdout = &file_writer.interface;
+    defer stdout.flush() catch {};
     try stdout.print("Welcome! We will solve puzzle\n", .{});
 
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    const alloc = gpa.allocator();
+    const alloc = init.gpa;
     var q = DataStructures.Queue(*GameLib.Board).init(alloc);
     var h = try DataStructures.HashSet(*GameLib.Board, GameLib.hashFn, GameLib.equal).init(alloc, 256);
     const first_board = try GameLib.Board.create(alloc, GameLib.Grid.starting_grid, null, null);
