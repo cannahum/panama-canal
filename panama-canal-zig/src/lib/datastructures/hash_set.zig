@@ -1,6 +1,7 @@
 const std = @import("std");
 const LinkedList = @import("linked_list.zig").LinkedList;
 const DataStructureErrors = @import("errors.zig").DataStructureErrors;
+const HashUtils = @import("hash_equality_utils.zig");
 
 pub fn HashSet(
     comptime Item: type,
@@ -157,30 +158,11 @@ pub fn HashSet(
     };
 }
 
-// -------- helpers: hashes & equality --------
-fn hashI32(x: i32) u64 {
-    return std.hash.Wyhash.hash(0, std.mem.asBytes(&x));
-}
-
-fn eqlI32(a: i32, b: i32) bool {
-    return a == b;
-}
-
-fn hashStr(s: []const u8) u64 {
-    return std.hash.Wyhash.hash(0, s);
-}
-// equality for strings: std.mem.eql(u8)
-
-// Terrible hash to force collisions (everything maps to same bucket)
-fn badHashI32(_: i32) u64 {
-    return 0;
-}
-
 // --------------------------------------------
 
 test "HashSet<int>: init/deinit (no leaks)" {
     const a = std.testing.allocator;
-    var set = try HashSet(i32, hashI32, eqlI32).init(a, 0);
+    var set = try HashSet(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 0);
     defer set.deinit();
 
     try std.testing.expectEqual(0, set.size());
@@ -189,7 +171,7 @@ test "HashSet<int>: init/deinit (no leaks)" {
 
 test "HashSet<int>: put/has/remove happy path" {
     const a = std.testing.allocator;
-    var set = try HashSet(i32, hashI32, eqlI32).init(a, 8);
+    var set = try HashSet(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
 
     try set.put(10);
@@ -212,7 +194,7 @@ test "HashSet<int>: put/has/remove happy path" {
 
 test "HashSet<int>: duplicate inserts don't increase size" {
     const a = std.testing.allocator;
-    var set = try HashSet(i32, hashI32, eqlI32).init(a, 8);
+    var set = try HashSet(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
 
     try set.put(42);
@@ -225,7 +207,7 @@ test "HashSet<int>: duplicate inserts don't increase size" {
 
 test "HashSet<int>: remove on empty / not found returns ItemNotFound error" {
     const a = std.testing.allocator;
-    var set = try HashSet(i32, hashI32, eqlI32).init(a, 8);
+    var set = try HashSet(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
 
     try std.testing.expectError(DataStructureErrors.ItemNotFound, set.remove(999));
@@ -235,7 +217,7 @@ test "HashSet<int>: remove on empty / not found returns ItemNotFound error" {
 
 test "HashSet<int>: heavy collisions via bad hash" {
     const a = std.testing.allocator;
-    var set = try HashSet(i32, badHashI32, eqlI32).init(a, 8);
+    var set = try HashSet(i32, HashUtils.badHashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
 
     // All items collide into the same bucket; exercises chaining & remove
@@ -264,7 +246,7 @@ test "HashSet<int>: heavy collisions via bad hash" {
 
 test "HashSet<int>: growth & rehash preserves membership" {
     const a = std.testing.allocator;
-    var set = try HashSet(i32, hashI32, eqlI32).init(a, 8);
+    var set = try HashSet(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
 
     // Insert enough to trigger at least a couple of rehashes
@@ -297,7 +279,7 @@ fn eqlStr(a: []const u8, b: []const u8) bool {
 
 test "HashSet<string>: literals work; duplicates ignored" {
     const a = std.testing.allocator;
-    var set = try HashSet([]const u8, hashStr, eqlStr).init(a, 4);
+    var set = try HashSet([]const u8, HashUtils.hashStr, eqlStr).init(a, 4);
     defer set.deinit();
 
     try set.put("alpha");
@@ -313,7 +295,7 @@ test "HashSet<string>: literals work; duplicates ignored" {
 
 test "HashSet<string>: owned strings (remove then free to avoid leaks)" {
     const a = std.testing.allocator;
-    var set = try HashSet([]const u8, hashStr, eqlStr).init(a, 8);
+    var set = try HashSet([]const u8, HashUtils.hashStr, eqlStr).init(a, 8);
     defer set.deinit();
 
     const s1 = try a.dupe(u8, "coffee");
