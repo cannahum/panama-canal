@@ -89,6 +89,13 @@ pub fn HashSetOpen(
             return DataStructureErrors.ItemNotFound;
         }
 
+        pub fn printStatistics(self: *Self, writer: anytype) !void {
+            try writer.print("HashSetOpen Statistics:\n", .{});
+            try writer.print("Total items: {}\n", .{self.stats_number_of_items});
+            try writer.print("Number of tombstones: {}\n", .{self.stats_number_of_tombstones});
+            try writer.print("Number of times it grew: {}\n", .{self.stats_number_of_times_it_grew});
+        }
+
         fn normalizedIndex(self: *const Self, item: Item) usize {
             const current_cap = self.currentCapacity();
             return @intCast(hashFn(item) & (current_cap - 1));

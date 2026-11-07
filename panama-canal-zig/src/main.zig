@@ -17,7 +17,8 @@ pub fn main(init: std.process.Init) !void {
 
     var q = DataStructures.Queue(*GameLib.Board).init(alloc);
     defer q.deinit();
-    var h = try DataStructures.HashSet(*GameLib.Board, GameLib.hashFn, GameLib.equal).init(alloc, 256);
+    // var h = try DataStructures.HashSet(*GameLib.Board, GameLib.hashFn, GameLib.equal).init(alloc, 256);
+    var h = try DataStructures.HashSetOpen(*GameLib.Board, GameLib.hashFn, GameLib.equal).init(alloc, 8);
     defer h.deinit();
     const first_board = try GameLib.Board.create(board_arena.allocator(), GameLib.Grid.starting_grid, null, null);
 
