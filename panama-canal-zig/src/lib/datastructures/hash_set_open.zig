@@ -21,6 +21,7 @@ pub fn HashSetOpen(
         current_capacity_exponent: u6,
         stats_number_of_times_it_grew: usize,
         stats_number_of_items: usize,
+        stats_number_of_tombstones: usize,
 
         pub fn init(gpa: std.mem.Allocator, capacity_hint: u6) !Self {
             const current_capacity = @as(usize, 1) << capacity_hint;
@@ -33,16 +34,16 @@ pub fn HashSetOpen(
                 .current_capacity_exponent = capacity_hint,
                 .stats_number_of_times_it_grew = 0,
                 .stats_number_of_items = 0,
+                .stats_number_of_tombstones = 0,
             };
         }
 
         pub fn deinit(self: *Self) void {
-            // free all bucket nodes, then the buckets array
             self.gpa.free(self.slots);
             self.* = undefined;
         }
 
-        pub fn size(self: *Self) usize {
+        pub fn size(self: *const Self) usize {
             return self.stats_number_of_items;
         }
 
@@ -61,7 +62,7 @@ pub fn HashSetOpen(
         }
 
         pub fn put(self: *Self, item: Item) !void {
-            if (self.stats_number_of_items * 10 > self.currentCapacity() * 7) {
+            if ((self.stats_number_of_items + self.stats_number_of_tombstones) * 10 > self.currentCapacity() * 7) {
                 try self.rehashSet();
             }
             if (self.place(item)) {
@@ -78,6 +79,7 @@ pub fn HashSetOpen(
                     .occupied => |existing| if (equalFn(existing, item)) {
                         self.slots[i] = .tombstone;
                         self.stats_number_of_items -= 1;
+                        self.stats_number_of_tombstones += 1;
                         return;
                     },
                     .empty => return DataStructureErrors.ItemNotFound,
@@ -104,13 +106,19 @@ pub fn HashSetOpen(
                         first_tombstone = i;
                     },
                     .empty => {
-                        self.slots[first_tombstone orelse i] = .{ .occupied = item };
+                        if (first_tombstone) |t| {
+                            self.slots[t] = .{ .occupied = item };
+                            self.stats_number_of_tombstones -= 1;
+                        } else {
+                            self.slots[i] = .{ .occupied = item };
+                        }
                         return true;
                     },
                 }
             }
             if (first_tombstone) |t| {
                 self.slots[t] = .{ .occupied = item };
+                self.stats_number_of_tombstones -= 1;
                 return true;
             }
             return false;
@@ -118,14 +126,16 @@ pub fn HashSetOpen(
 
         fn rehashSet(self: *Self) !void {
             const old_slots = self.slots;
-            defer self.gpa.free(old_slots);
 
-            const new_exp = self.current_capacity_exponent + 1;
+            // only grow the array if "real" (not tombstone) items have grown enough.
+            const needs_growth = self.stats_number_of_items * 10 > self.currentCapacity() * 7 / 2;
+            const new_exp = if (needs_growth) self.current_capacity_exponent + 1 else self.current_capacity_exponent;
             const slots = try self.gpa.alloc(Slot, @as(usize, 1) << new_exp);
             @memset(slots, .empty);
 
             self.current_capacity_exponent = new_exp;
             self.slots = slots;
+            defer self.gpa.free(old_slots);
             for (old_slots) |slot| {
                 switch (slot) {
                     .occupied => |item| _ = self.place(item),
@@ -133,7 +143,8 @@ pub fn HashSetOpen(
                     .tombstone => {},
                 }
             }
-            self.stats_number_of_times_it_grew += 1;
+            if (needs_growth) self.stats_number_of_times_it_grew += 1;
+            self.stats_number_of_tombstones = 0;
         }
 
         fn currentCapacity(self: *const Self) usize {
@@ -144,7 +155,7 @@ pub fn HashSetOpen(
 
 // --------------------------------------------
 
-test "HashSet<int>: init/deinit (no leaks)" {
+test "HashSetOpen<int>: init/deinit (no leaks)" {
     const a = std.testing.allocator;
     var set = try HashSetOpen(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 0);
     defer set.deinit();
@@ -153,7 +164,7 @@ test "HashSet<int>: init/deinit (no leaks)" {
     try std.testing.expect(!set.has(123));
 }
 
-test "HashSet<int>: put/has/remove happy path" {
+test "HashSetOpen<int>: put/has/remove happy path" {
     const a = std.testing.allocator;
     var set = try HashSetOpen(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
@@ -176,7 +187,7 @@ test "HashSet<int>: put/has/remove happy path" {
     try std.testing.expectEqual(2, set.size());
 }
 
-test "HashSet<int>: duplicate inserts don't increase size" {
+test "HashSetOpen<int>: duplicate inserts don't increase size" {
     const a = std.testing.allocator;
     var set = try HashSetOpen(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
@@ -189,7 +200,7 @@ test "HashSet<int>: duplicate inserts don't increase size" {
     try std.testing.expectEqual(1, set.size());
 }
 
-test "HashSet<int>: remove on empty / not found returns ItemNotFound error" {
+test "HashSetOpen<int>: remove on empty / not found returns ItemNotFound error" {
     const a = std.testing.allocator;
     var set = try HashSetOpen(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
@@ -199,7 +210,7 @@ test "HashSet<int>: remove on empty / not found returns ItemNotFound error" {
     try std.testing.expectError(DataStructureErrors.ItemNotFound, set.remove(2));
 }
 
-test "HashSet<int>: re-insert after remove in a collision chain" {
+test "HashSetOpen<int>: re-insert after remove in a collision chain" {
     const a = std.testing.allocator;
     var set = try HashSetOpen(i32, HashUtils.badHashI32, HashUtils.eqlI32).init(a, 3);
     defer set.deinit();
@@ -213,12 +224,26 @@ test "HashSet<int>: re-insert after remove in a collision chain" {
     try std.testing.expect(!set.has(2)); // no leftover duplicate
 }
 
-test "HashSet<int>: heavy collisions via bad hash" {
+test "HashSetOpen<int>: put/remove churn doesn't blow up capacity" {
+    const a = std.testing.allocator;
+    var set = try HashSetOpen(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 3);
+    defer set.deinit();
+
+    var i: i32 = 0;
+    while (i < 1000) : (i += 1) {
+        try set.put(i);
+        try set.remove(i);
+    }
+    try std.testing.expectEqual(0, set.size());
+    try std.testing.expect(set.currentCapacity() <= 16);
+}
+
+test "HashSetOpen<int>: heavy collisions via bad hash" {
     const a = std.testing.allocator;
     var set = try HashSetOpen(i32, HashUtils.badHashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
 
-    // All items collide into the same bucket; exercises chaining & remove
+    // All items collide into the same slot; exercises chaining & remove
     const N = 200;
     var i: i32 = 0;
     while (i < N) : (i += 1) {
@@ -242,7 +267,7 @@ test "HashSet<int>: heavy collisions via bad hash" {
     try std.testing.expect(!set.has(199));
 }
 
-test "HashSet<int>: growth & rehash preserves membership" {
+test "HashSetOpen<int>: growth & rehash preserves membership" {
     const a = std.testing.allocator;
     var set = try HashSetOpen(i32, HashUtils.hashI32, HashUtils.eqlI32).init(a, 8);
     defer set.deinit();
@@ -275,7 +300,7 @@ fn eqlStr(a: []const u8, b: []const u8) bool {
     return std.mem.eql(u8, a, b);
 }
 
-test "HashSet<string>: literals work; duplicates ignored" {
+test "HashSetOpen<string>: literals work; duplicates ignored" {
     const a = std.testing.allocator;
     var set = try HashSetOpen([]const u8, HashUtils.hashStr, eqlStr).init(a, 4);
     defer set.deinit();
@@ -291,7 +316,7 @@ test "HashSet<string>: literals work; duplicates ignored" {
     try std.testing.expectEqual(3, set.size());
 }
 
-test "HashSet<string>: owned strings (remove then free to avoid leaks)" {
+test "HashSetOpen<string>: owned strings (remove then free to avoid leaks)" {
     const a = std.testing.allocator;
     var set = try HashSetOpen([]const u8, HashUtils.hashStr, eqlStr).init(a, 8);
     defer set.deinit();
