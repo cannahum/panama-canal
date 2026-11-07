@@ -14,14 +14,19 @@ pub fn build(b: *std.Build) void {
         },
     });
 
+    // Zig 0.15+: artifacts take a `root_module` instead of root_source_file/target/optimize.
     const exe = b.addExecutable(.{
         .name = "panamacanal",
-        .root_source_file = b.path("src/main.zig"),
-        .target = target,
-        .optimize = optimize,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+            .imports = &.{
+                .{ .name = "datastructures", .module = ds_mod },
+                .{ .name = "gamelib", .module = game_mod },
+            },
+        }),
     });
-    exe.root_module.addImport("datastructures", ds_mod);
-    exe.root_module.addImport("gamelib", game_mod);
     b.installArtifact(exe);
 
     // --- tests: one artifact per data-structure file ---
@@ -31,20 +36,26 @@ pub fn build(b: *std.Build) void {
         "src/lib/datastructures/queue.zig",
         "src/lib/datastructures/stack.zig",
         "src/lib/datastructures/hash_set.zig",
+        "src/lib/datastructures/hash_set_open.zig",
         "src/lib/game/grid.zig",
         "src/lib/game/board.zig",
     };
 
     const test_step = b.step("test", "Run unit tests");
+    // `check` compiles everything without running it; zls uses it for build-on-save diagnostics.
+    const check_step = b.step("check", "Compile only (for zls diagnostics)");
+    check_step.dependOn(&exe.step);
     inline for (lib_files) |p| {
         const t = b.addTest(.{
-            .root_source_file = b.path(p),
-            .target = target,
-            .optimize = optimize,
+            .root_module = b.createModule(.{
+                .root_source_file = b.path(p),
+                .target = target,
+                .optimize = optimize,
+                // add .{ .name = "gamelib", .module = game_mod } here if tests need it
+                .imports = &.{.{ .name = "datastructures", .module = ds_mod }},
+            }),
         });
-        t.root_module.addImport("datastructures", ds_mod);
-        // (optional) if any tests need to import gamelib too:
-        // t.root_module.addImport("gamelib", game_mod);
+        check_step.dependOn(&t.step);
         const run_t = b.addRunArtifact(t);
         test_step.dependOn(&run_t.step);
     }
