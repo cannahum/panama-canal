@@ -10,9 +10,16 @@ pub fn main(init: std.process.Init) !void {
     try stdout.print("Welcome! We will solve puzzle\n", .{});
 
     const alloc = init.gpa;
+    // All boards live until the solve ends, so they share one arena. Every child board is
+    // created from its parent's allocator, so passing the arena to the first board is enough.
+    var board_arena = std.heap.ArenaAllocator.init(alloc);
+    defer board_arena.deinit();
+
     var q = DataStructures.Queue(*GameLib.Board).init(alloc);
+    defer q.deinit();
     var h = try DataStructures.HashSet(*GameLib.Board, GameLib.hashFn, GameLib.equal).init(alloc, 256);
-    const first_board = try GameLib.Board.create(alloc, GameLib.Grid.starting_grid, null, null);
+    defer h.deinit();
+    const first_board = try GameLib.Board.create(board_arena.allocator(), GameLib.Grid.starting_grid, null, null);
 
     try q.enqueue(first_board);
 
