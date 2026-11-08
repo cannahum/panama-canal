@@ -1,11 +1,2 @@
-# Zig build artifacts
-build/
-
-# Zig cache files
-zig-cache/
 .zig-cache/
 zig-out/
-.zig-out/
-
-# Zig dependency files
-.zigmod/
