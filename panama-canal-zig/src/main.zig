@@ -17,7 +17,6 @@ pub fn main(init: std.process.Init) !void {
 
     var q = DataStructures.Queue(*GameLib.Board).init(alloc);
     defer q.deinit();
-    // var h = try DataStructures.HashSet(*GameLib.Board, GameLib.hashFn, GameLib.equal).init(alloc, 256);
     var h = try DataStructures.HashSetOpen(*GameLib.Board, GameLib.hashFn, GameLib.equal).init(alloc, 8);
     defer h.deinit();
     const first_board = try GameLib.Board.create(board_arena.allocator(), GameLib.Grid.starting_grid, null, null);
@@ -25,10 +24,8 @@ pub fn main(init: std.process.Init) !void {
     try q.enqueue(first_board);
 
     var iteration: u32 = 0;
-    // while (q.dequeue()) |next_board| {
     while (q.dequeue()) |next_board| {
         iteration += 1;
-        // try stdout.print("iteration: {d}, last move: {any}\n", .{ iteration, next_board.last_move });
         try h.put(next_board);
         if (GameLib.Grid.isTheFinalGrid(next_board.*.grid)) {
             try endGameSequence(next_board, stdout, alloc);
@@ -40,9 +37,7 @@ pub fn main(init: std.process.Init) !void {
         for (next_board.children) |child_board| {
             if (child_board) |cb| {
                 if (!h.has(cb)) {
-                    // std.debug.print("[main] will enqueue child\n", .{});
                     try q.enqueue(cb);
-                    // h.verify();
                 }
             }
         }
